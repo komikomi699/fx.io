@@ -8,78 +8,87 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 
 # ---------------------------------------------------------
-# 1. ページ基本設定（横画面・ワイドスクリーン特化）
+# 1. ページ基本設定（縦画面・1画面完結UI）
 # ---------------------------------------------------------
 st.set_page_config(
-    page_title="FX Trading Dashboard",
+    page_title="FX Mobile Dashboard",
     page_icon="📈",
     layout="wide",
     initial_sidebar_state="collapsed"
 )
 
-# 横画面専用・レスポンシブCSS
+# 縦画面超圧縮CSS
 st.markdown("""
     <style>
-    /* 全体背景 */
+    /* 背景とフォント */
     .stApp {
         background-color: #0b0e14;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     
-    /* 余白を極限まで削って横長画面を広く使う */
+    /* 余白・間隔を極限まで削って1画面に収める */
     .block-container {
-        padding-top: 0.5rem !important;
-        padding-bottom: 0.5rem !important;
-        padding-left: 0.5rem !important;
-        padding-right: 0.5rem !important;
+        padding: 0.3rem 0.5rem !important;
+    }
+    div[data-testid="stVerticalBlock"] > div {
+        gap: 0.3rem !important;
+    }
+    header[data-testid="stHeader"] {
+        display: none;
     }
 
-    /* メトリック（数値表示）のコンパクト化 */
-    div[data-testid="stMetricValue"] {
-        font-size: 1.1rem !important;
-        font-weight: 700 !important;
-        letter-spacing: -0.02em;
+    /* 超高密度グリッドカード */
+    .stat-card {
+        background: #161b22;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 8px;
+        padding: 6px 10px;
+        text-align: center;
     }
-    div[data-testid="stMetricLabel"] {
-        font-size: 0.65rem !important;
-        color: #8b949e !important;
+    .stat-label {
+        font-size: 0.65rem;
+        color: #8b949e;
         font-weight: 600;
         text-transform: uppercase;
+        margin-bottom: 2px;
+    }
+    .stat-value {
+        font-size: 1.05rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: #f0f6fc;
     }
 
     /* ボタンの最適化 */
     .stButton>button {
         width: 100%;
-        border-radius: 6px;
-        height: 2.4rem;
+        border-radius: 8px;
+        height: 2.8rem;
         font-weight: 700;
-        font-size: 0.85rem;
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        background: #1c2128;
-        color: #c9d1d9;
+        font-size: 0.95rem;
+        border: none;
         transition: all 0.15s ease;
     }
-    .stButton>button:hover {
-        background: #2d333b;
-        border-color: rgba(255, 255, 255, 0.2);
-    }
-
-    /* BUY / SELL ボタンの色分け */
+    
+    /* ボタン色指定 */
     div.row-widget.stButton:nth-child(1) > button {
         background: #238636 !important;
         color: #ffffff !important;
-        border: none !important;
     }
     div.row-widget.stButton:nth-child(2) > button {
         background: #da3633 !important;
         color: #ffffff !important;
-        border: none !important;
+    }
+    div.row-widget.stButton:nth-child(3) > button {
+        background: #21262d !important;
+        color: #c9d1d9 !important;
+        border: 1px solid rgba(255,255,255,0.1) !important;
     }
 
-    /* 区切り線 */
+    /* 区切り線削り */
     hr {
-        border-color: rgba(255, 255, 255, 0.08) !important;
-        margin: 8px 0 !important;
+        margin: 4px 0 !important;
+        border-color: rgba(255,255,255,0.06) !important;
     }
     </style>
 """, unsafe_allow_html=True)
@@ -127,7 +136,7 @@ def fetch_news_sentiment():
     return sentiment_score
 
 # ---------------------------------------------------------
-# 4. サイドバー設定
+# 4. サイドバー設定（必要時のみ引き出し）
 # ---------------------------------------------------------
 st.sidebar.title("Settings")
 st.session_state.auto_trade_enabled = st.sidebar.toggle("自動売買", value=st.session_state.auto_trade_enabled)
@@ -176,8 +185,7 @@ try:
     latest_5m = df_5m.iloc[-1]
 
     # スコア計算
-    score = 0
-    score += auto_news_score + manual_bias
+    score = auto_news_score + manual_bias
 
     day_high = df_1m['High'].max()
     if (current_price > 155.0) or ((day_high - current_price) < 0.20 and current_price > 150.0):
@@ -204,23 +212,23 @@ try:
 
     # シグナル判定
     if score >= 35:
-        signal_label = "強買い"
+        signal_label = "強力買い"
         signal_color = "#3fb950"
     elif 10 <= score < 35:
-        signal_label = "買い"
+        signal_label = "買い推奨"
         signal_color = "#58a6ff"
     elif -10 < score < 10:
-        signal_label = "中立"
+        signal_label = "様子見"
         signal_color = "#8b949e"
     elif -35 < score <= -10:
-        signal_label = "売り"
+        signal_label = "売り推奨"
         signal_color = "#d29922"
     else:
-        signal_label = "強売り"
+        signal_label = "強力売り"
         signal_color = "#f85149"
 
     # -----------------------------------------------------
-    # 6. ポジション計算 ＆ 損切り
+    # 6. ポジション計算 ＆ 自動決済
     # -----------------------------------------------------
     unrealized_pnl_yen = 0.0
     if st.session_state.position is not None:
@@ -245,84 +253,103 @@ try:
             st.rerun()
 
     # -----------------------------------------------------
-    # 7. 横画面専用レイアウト（左右2分割）
-    # ---------------------------------------------------------
-    
-    # 画面を「左: ステータス＆操作（40%）」「右: チャート（60%）」に分割
-    left_col, right_col = st.columns([1.1, 1.4])
+    # 7. 縦画面超コンパクトレイアウト
+    # -----------------------------------------------------
 
-    # === 【左エリア】コントロール ＆ パネル ===
-    with left_col:
-        # ヘッダー情報
-        st.markdown(
-            f"<div style='display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;'>"
-            f"<span style='font-weight:bold; font-size:1.1rem; color:#f0f6fc;'>USD/JPY <small style='color:#8b949e;'>{current_time_str}</small></span>"
-            f"<span style='font-weight:bold; color:{signal_color}; font-size:0.95rem;'>● {signal_label}</span>"
-            f"</div>",
-            unsafe_allow_html=True
-        )
+    # 【1】トップヘッダー
+    st.markdown(
+        f"<div style='display:flex; justify-content:space-between; align-items:center; background:#161b22; padding:6px 12px; border-radius:8px; border:1px solid rgba(255,255,255,0.08);'>"
+        f"<div><strong style='font-size:1.1rem; color:#f0f6fc;'>USD/JPY</strong> <span style='font-size:0.75rem; color:#8b949e;'>{current_time_str}</span></div>"
+        f"<div style='font-weight:bold; color:{signal_color}; font-size:0.95rem;'>● {signal_label}</div>"
+        f"</div>",
+        unsafe_allow_html=True
+    )
 
-        # 4分割メトリック
-        pos_info = "なし"
-        if st.session_state.position:
-            pos_info = f"{st.session_state.position['side']}@{st.session_state.position['price']:.2f}"
-
-        m1, m2 = st.columns(2)
-        m1.metric("現在レート", f"¥{ask_price:.2f}")
-        m2.metric("分析スコア", f"{score:+d}")
+    # 【2】数値パネル（2x2の超高密度カード）
+    pos_info = "なし"
+    if st.session_state.position:
+        pos_info = f"{st.session_state.position['side']}@{st.session_state.position['price']:.2f}"
         
-        m3, m4 = st.columns(2)
-        m3.metric("保有ポジション", pos_info)
-        m4.metric("含み損益", f"¥{unrealized_pnl_yen:+,.0f}")
+    pnl_color_str = "#3fb950" if unrealized_pnl_yen > 0 else "#f85149" if unrealized_pnl_yen < 0 else "#8b949e"
 
-        st.divider()
-
-        # 売買ボタン（横並び）
-        b1, b2, b3 = st.columns([1, 1, 1.2])
-        if b1.button("成行買"):
-            st.session_state.position = {'side': 'BUY', 'price': ask_price, 'initial_lot': trade_lot, 'current_lot': trade_lot, 'tp1_hit': False}
-            st.session_state.trade_history.insert(0, {"時間": current_time_str, "区分": "新規買", "価格": f"¥{ask_price:.3f}", "損益": "保有中"})
-            st.rerun()
-
-        if b2.button("成行売"):
-            st.session_state.position = {'side': 'SELL', 'price': bid_price, 'initial_lot': trade_lot, 'current_lot': trade_lot, 'tp1_hit': False}
-            st.session_state.trade_history.insert(0, {"時間": current_time_str, "区分": "新規売", "価格": f"¥{bid_price:.3f}", "損益": "保有中"})
-            st.rerun()
-
-        if b3.button("全決済"):
-            if st.session_state.position is not None:
-                st.session_state.total_pnl += unrealized_pnl_yen
-                st.session_state.position = None
-                st.rerun()
-
-        # サポート/レジスタンス/累計損益
+    col_a, col_b = st.columns(2)
+    with col_a:
         st.markdown(
-            f"<div style='font-size:0.75rem; color:#8b949e; background:#161b22; padding:6px 10px; border-radius:6px; margin-top:8px; display:flex; justify-content:space-between;'>"
-            f"<span>上値: <b style='color:#f85149;'>¥{latest_5m['Resist_Wall']:.3f}</b></span>"
-            f"<span>下値: <b style='color:#3fb950;'>¥{latest_5m['Support_Wall']:.3f}</b></span>"
-            f"<span>確定: <b style='color:#58a6ff;'>¥{st.session_state.total_pnl:+,.0f}</b></span>"
+            f"<div class='stat-card'>"
+            f"<div class='stat-label'>現在レート</div>"
+            f"<div class='stat-value'>¥{ask_price:.2f}</div>"
+            f"</div>",
+            unsafe_allow_html=True
+        )
+        st.markdown(
+            f"<div class='stat-card' style='margin-top:4px;'>"
+            f"<div class='stat-label'>保有状況</div>"
+            f"<div class='stat-value' style='font-size:0.9rem;'>{pos_info}</div>"
             f"</div>",
             unsafe_allow_html=True
         )
 
-    # === 【右エリア】大型1分足チャート ===
-    with right_col:
-        chart_df = df_1m[['Close']].tail(45).copy().reset_index()
-        chart_df['Upper'] = latest_5m['Resist_Wall']
-        chart_df['Lower'] = latest_5m['Support_Wall']
+    with col_b:
+        st.markdown(
+            f"<div class='stat-card'>"
+            f"<div class='stat-label'>分析スコア</div>"
+            f"<div class='stat-value'>{score:+d}</div>"
+            f"</div>",
+            unsafe_allow_html=True
+        )
+        st.markdown(
+            f"<div class='stat-card' style='margin-top:4px;'>"
+            f"<div class='stat-label'>含み損益</div>"
+            f"<div class='stat-value' style='color:{pnl_color_str};'>¥{unrealized_pnl_yen:+,.0f}</div>"
+            f"</div>",
+            unsafe_allow_html=True
+        )
 
-        melted = chart_df.melt(id_vars=['Datetime'], value_vars=['Close', 'Upper', 'Lower'], var_name='Line', value_name='Price')
+    # 【3】ジャストサイズチャート (高さ160px)
+    chart_df = df_1m[['Close']].tail(35).copy().reset_index()
+    chart_df['Upper'] = latest_5m['Resist_Wall']
+    chart_df['Lower'] = latest_5m['Support_Wall']
 
-        chart = alt.Chart(melted).mark_line(interpolate='monotone').encode(
-            x=alt.X('Datetime:T', title=None, axis=alt.Axis(format='%H:%M', grid=False, labelColor='#8b949e')),
-            y=alt.Y('Price:Q', scale=alt.Scale(zero=False), title=None, axis=alt.Axis(gridColor='rgba(255,255,255,0.05)', labelColor='#8b949e')),
-            color=alt.Color('Line:N', legend=None, scale=alt.Scale(domain=['Close', 'Upper', 'Lower'], range=['#58a6ff', 'rgba(248, 81, 73, 0.5)', 'rgba(63, 185, 80, 0.5)'])),
-            strokeWidth=alt.condition(alt.datum.Line == 'Close', alt.value(2.5), alt.value(1.2))
-        ).properties(height=230, background='transparent').interactive(bind_y=False)
+    melted = chart_df.melt(id_vars=['Datetime'], value_vars=['Close', 'Upper', 'Lower'], var_name='Line', value_name='Price')
 
-        st.altair_chart(chart, use_container_width=True)
+    chart = alt.Chart(melted).mark_line(interpolate='monotone').encode(
+        x=alt.X('Datetime:T', title=None, axis=alt.Axis(format='%H:%M', grid=False, labelColor='#8b949e', labelFontSize=9)),
+        y=alt.Y('Price:Q', scale=alt.Scale(zero=False), title=None, axis=alt.Axis(gridColor='rgba(255,255,255,0.05)', labelColor='#8b949e', labelFontSize=9)),
+        color=alt.Color('Line:N', legend=None, scale=alt.Scale(domain=['Close', 'Upper', 'Lower'], range=['#58a6ff', 'rgba(248, 81, 73, 0.5)', 'rgba(63, 185, 80, 0.5)'])),
+        strokeWidth=alt.condition(alt.datum.Line == 'Close', alt.value(2.2), alt.value(1.0))
+    ).properties(height=160, background='transparent')
 
-    # 取引履歴（下部折りたたみ）
+    st.altair_chart(chart, use_container_width=True)
+
+    # 【4】クイック売買ボタン
+    b1, b2, b3 = st.columns([1, 1, 1])
+    if b1.button("成行買"):
+        st.session_state.position = {'side': 'BUY', 'price': ask_price, 'initial_lot': trade_lot, 'current_lot': trade_lot, 'tp1_hit': False}
+        st.session_state.trade_history.insert(0, {"時間": current_time_str, "区分": "新規買", "価格": f"¥{ask_price:.3f}", "損益": "保有中"})
+        st.rerun()
+
+    if b2.button("成行売"):
+        st.session_state.position = {'side': 'SELL', 'price': bid_price, 'initial_lot': trade_lot, 'current_lot': trade_lot, 'tp1_hit': False}
+        st.session_state.trade_history.insert(0, {"時間": current_time_str, "区分": "新規売", "価格": f"¥{bid_price:.3f}", "損益": "保有中"})
+        st.rerun()
+
+    if b3.button("全決済"):
+        if st.session_state.position is not None:
+            st.session_state.total_pnl += unrealized_pnl_yen
+            st.session_state.position = None
+            st.rerun()
+
+    # 【5】下部ステータスバー
+    st.markdown(
+        f"<div style='display:flex; justify-content:space-between; font-size:0.75rem; color:#8b949e; background:#161b22; padding:6px 10px; border-radius:6px; border:1px solid rgba(255,255,255,0.05);'>"
+        f"<span>抵抗: <b style='color:#f85149;'>¥{latest_5m['Resist_Wall']:.2f}</b></span>"
+        f"<span>支持: <b style='color:#3fb950;'>¥{latest_5m['Support_Wall']:.2f}</b></span>"
+        f"<span>確定損益: <b style='color:#58a6ff;'>¥{st.session_state.total_pnl:+,.0f}</b></span>"
+        f"</div>",
+        unsafe_allow_html=True
+    )
+
+    # 取引履歴（下部アコーディオン）
     with st.expander("取引履歴 (LOG)"):
         if len(st.session_state.trade_history) > 0:
             st.dataframe(pd.DataFrame(st.session_state.trade_history), use_container_width=True, hide_index=True)
@@ -330,6 +357,6 @@ try:
 except Exception as e:
     st.error(f"読み込み中: {e}")
 
-# 自動更新
+# 定期更新
 time.sleep(time_interval)
 st.rerun()
