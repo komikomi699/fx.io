@@ -59,18 +59,26 @@ st.markdown("""
         color: #f0f6fc;
     }
 
+    /* ★スマホの縦画面でもボタンを強制的に横一列に並べる指定★ */
+    [data-testid="column"] {
+        width: 33.33% !important;
+        flex: 1 1 33.33% !important;
+        min-width: 0px !important;
+    }
+
     /* ボタンの最適化 */
     .stButton>button {
-        width: 100%;
+        width: 100% !important;
         border-radius: 8px;
         height: 2.8rem;
         font-weight: 700;
-        font-size: 0.95rem;
+        font-size: 0.85rem !important; /* スマホ用に文字サイズ調整 */
+        padding: 0px !important;
         border: none;
         transition: all 0.15s ease;
     }
     
-    /* ボタン色指定（一列用） */
+    /* ボタン色指定 */
     div.row-widget.stButton:nth-child(1) > button {
         background: #238636 !important;
         color: #ffffff !important;
@@ -228,7 +236,7 @@ try:
         signal_color = "#f85149"
 
     # -----------------------------------------------------
-    # 6. ポジション計算 ＆ 自動決済
+    # 6. ポジション計算 ＆ 自動取引ロジック
     # -----------------------------------------------------
     unrealized_pnl_yen = 0.0
     if st.session_state.position is not None:
@@ -238,7 +246,7 @@ try:
         elif pos['side'] == 'SELL':
             unrealized_pnl_yen = (pos['price'] - ask_price) * (pos['current_lot'] * 10000)
 
-    # 壁割れ損切り
+    # 壁割れ損切り（手動・自動共通）
     if st.session_state.position is not None:
         pos = st.session_state.position
         if pos['side'] == 'BUY' and bid_price < latest_5m['Support_Wall']:
@@ -252,14 +260,42 @@ try:
             st.session_state.position = None
             st.rerun()
 
+    # 自動売買エントリー ＆ 利益確定ロジック
+    if st.session_state.auto_trade_enabled:
+        if st.session_state.position is None:
+            if score >= 35:
+                st.session_state.position = {'side': 'BUY', 'price': ask_price, 'initial_lot': trade_lot, 'current_lot': trade_lot, 'tp1_hit': False}
+                st.session_state.trade_history.insert(0, {"時間": current_time_str, "区分": "自動買", "価格": f"¥{ask_price:.3f}", "損益": "保有中"})
+                st.rerun()
+            elif score <= -35:
+                st.session_state.position = {'side': 'SELL', 'price': bid_price, 'initial_lot': trade_lot, 'current_lot': trade_lot, 'tp1_hit': False}
+                st.session_state.trade_history.insert(0, {"時間": current_time_str, "区分": "自動売", "価格": f"¥{bid_price:.3f}", "損益": "保有中"})
+                st.rerun()
+
+        elif st.session_state.position is not None:
+            pos = st.session_state.position
+            if pos['side'] == 'BUY':
+                if score <= -10 or unrealized_pnl_yen >= (trade_lot * 1000):
+                    st.session_state.total_pnl += unrealized_pnl_yen
+                    st.session_state.trade_history.insert(0, {"時間": current_time_str, "区分": "自動利確", "価格": f"¥{bid_price:.3f}", "損益": f"¥{unrealized_pnl_yen:+,.0f}"})
+                    st.session_state.position = None
+                    st.rerun()
+            elif pos['side'] == 'SELL':
+                if score >= 10 or unrealized_pnl_yen >= (trade_lot * 1000):
+                    st.session_state.total_pnl += unrealized_pnl_yen
+                    st.session_state.trade_history.insert(0, {"時間": current_time_str, "区分": "自動利確", "価格": f"¥{ask_price:.3f}", "損益": f"¥{unrealized_pnl_yen:+,.0f}"})
+                    st.session_state.position = None
+                    st.rerun()
+
     # -----------------------------------------------------
     # 7. レイアウト表示
     # -----------------------------------------------------
 
     # 【1】トップヘッダー
+    auto_status = "🤖 ON" if st.session_state.auto_trade_enabled else "👤 OFF"
     st.markdown(
         f"<div style='display:flex; justify-content:space-between; align-items:center; background:#161b22; padding:6px 12px; border-radius:8px; border:1px solid rgba(255,255,255,0.08);'>"
-        f"<div><strong style='font-size:1.1rem; color:#f0f6fc;'>USD/JPY</strong> <span style='font-size:0.75rem; color:#8b949e;'>{current_time_str}</span></div>"
+        f"<div><strong style='font-size:1.1rem; color:#f0f6fc;'>USD/JPY</strong> <span style='font-size:0.75rem; color:#8b949e;'>{current_time_str} [{auto_status}]</span></div>"
         f"<div style='font-weight:bold; color:{signal_color}; font-size:0.95rem;'>● {signal_label}</div>"
         f"</div>",
         unsafe_allow_html=True
@@ -305,7 +341,7 @@ try:
             unsafe_allow_html=True
         )
 
-    # 【3】クイック売買ボタン（一列配置）
+    # 【3】クイック売買ボタン（縦画面固定で一列配置）
     b1, b2, b3 = st.columns(3)
     if b1.button("成行買"):
         st.session_state.position = {'side': 'BUY', 'price': ask_price, 'initial_lot': trade_lot, 'current_lot': trade_lot, 'tp1_hit': False}
