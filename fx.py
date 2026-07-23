@@ -8,83 +8,78 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 
 # ---------------------------------------------------------
-# 1. ページ基本設定（横ライン強調・サイバー風UI）
+# 1. ページ基本設定（横画面・ワイドスクリーン特化）
 # ---------------------------------------------------------
 st.set_page_config(
-    page_title="USD/JPY 隊長式FX",
-    page_icon="⚡",
+    page_title="FX Trading Dashboard",
+    page_icon="📈",
     layout="wide",
     initial_sidebar_state="collapsed"
 )
 
-# スタイリッシュ＆横長ライン強調 カスタムCSS
+# 横画面専用・レスポンシブCSS
 st.markdown("""
     <style>
-    /* 全体背景と余白切り詰め */
+    /* 全体背景 */
     .stApp {
-        background-color: #0e1117;
-        color: #e0e0e0;
+        background-color: #0b0e14;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     }
+    
+    /* 余白を極限まで削って横長画面を広く使う */
     .block-container {
-        padding-top: 0.3rem !important;
-        padding-bottom: 0.2rem !important;
-        padding-left: 0.4rem !important;
-        padding-right: 0.4rem !important;
-    }
-    
-    /* 横長ヘッダーカード */
-    .status-card {
-        background: linear-gradient(135deg, #161b22 0%, #0d1117 100%);
-        border: 1px solid #30363d;
-        border-radius: 8px;
-        padding: 8px 12px;
-        margin-bottom: 6px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-    }
-    
-    /* スコア＆現在値のスタイリッシュ表示 */
-    .metric-container {
-        background-color: #161b22;
-        border: 1px solid #21262d;
-        border-radius: 6px;
-        padding: 4px 8px;
-        text-align: center;
-    }
-    
-    /* カスタムメトリック文字サイズ */
-    div[data-testid="stMetricValue"] {
-        font-family: 'Courier New', Courier, monospace;
-        font-size: 1.1rem !important;
-        font-weight: bold;
-    }
-    div[data-testid="stMetricLabel"] {
-        font-size: 0.7rem !important;
-        color: #8b949e;
+        padding-top: 0.5rem !important;
+        padding-bottom: 0.5rem !important;
+        padding-left: 0.5rem !important;
+        padding-right: 0.5rem !important;
     }
 
-    /* ボタンのクールなカスタマイズ */
+    /* メトリック（数値表示）のコンパクト化 */
+    div[data-testid="stMetricValue"] {
+        font-size: 1.1rem !important;
+        font-weight: 700 !important;
+        letter-spacing: -0.02em;
+    }
+    div[data-testid="stMetricLabel"] {
+        font-size: 0.65rem !important;
+        color: #8b949e !important;
+        font-weight: 600;
+        text-transform: uppercase;
+    }
+
+    /* ボタンの最適化 */
     .stButton>button {
         width: 100%;
-        height: 2.2rem;
+        border-radius: 6px;
+        height: 2.4rem;
         font-weight: 700;
         font-size: 0.85rem;
-        border-radius: 6px;
-        border: 1px solid #30363d;
-        background-color: #21262d;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: #1c2128;
         color: #c9d1d9;
-        transition: all 0.2s;
+        transition: all 0.15s ease;
     }
     .stButton>button:hover {
-        border-color: #58a6ff;
-        color: #58a6ff;
+        background: #2d333b;
+        border-color: rgba(255, 255, 255, 0.2);
     }
-    
-    /* ディバイダーの簡略化 */
+
+    /* BUY / SELL ボタンの色分け */
+    div.row-widget.stButton:nth-child(1) > button {
+        background: #238636 !important;
+        color: #ffffff !important;
+        border: none !important;
+    }
+    div.row-widget.stButton:nth-child(2) > button {
+        background: #da3633 !important;
+        color: #ffffff !important;
+        border: none !important;
+    }
+
+    /* 区切り線 */
     hr {
-        margin: 4px 0 !important;
-        border-color: #21262d !important;
+        border-color: rgba(255, 255, 255, 0.08) !important;
+        margin: 8px 0 !important;
     }
     </style>
 """, unsafe_allow_html=True)
@@ -104,7 +99,7 @@ if "total_pnl" not in st.session_state:
 time_interval = 3
 
 # ---------------------------------------------------------
-# 3. ニュース ＆ センチメント自動取得関数
+# 3. ニュース ＆ センチメント自動取得
 # ---------------------------------------------------------
 @st.cache_data(ttl=300)
 def fetch_news_sentiment():
@@ -114,7 +109,7 @@ def fetch_news_sentiment():
     try:
         req = urllib.request.Request(
             url, 
-            headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
+            headers={'User-Agent': 'Mozilla/5.0'}
         )
         with urllib.request.urlopen(req, timeout=5) as response:
             html = response.read()
@@ -132,22 +127,18 @@ def fetch_news_sentiment():
     return sentiment_score
 
 # ---------------------------------------------------------
-# 4. サイドバー：自動売買設定
+# 4. サイドバー設定
 # ---------------------------------------------------------
-st.sidebar.header("⚙️ システム設定")
-st.session_state.auto_trade_enabled = st.sidebar.toggle(
-    "🤖 自動売買モード", 
-    value=st.session_state.auto_trade_enabled
-)
-trade_lot = st.sidebar.number_input("Lot", value=2.0, min_value=1.0, max_value=100.0, step=1.0)
-manual_bias = st.sidebar.slider("センチメント補正 (pt)", -20, 20, 0, step=5)
+st.sidebar.title("Settings")
+st.session_state.auto_trade_enabled = st.sidebar.toggle("自動売買", value=st.session_state.auto_trade_enabled)
+trade_lot = st.sidebar.number_input("ロット数", value=2.0, min_value=1.0, max_value=100.0, step=1.0)
+manual_bias = st.sidebar.slider("センチメント補正", -20, 20, 0, step=5)
 
 spread_pips = 0.2
 spread_yen = spread_pips / 100.0
-tp1_target_yen = 0.03
 
 # ---------------------------------------------------------
-# 5. データ取得 ＆ 指標算出
+# 5. データ取得 ＆ 計算
 # ---------------------------------------------------------
 @st.cache_data(ttl=2)
 def get_usd_jpy_data():
@@ -161,7 +152,7 @@ try:
     auto_news_score = fetch_news_sentiment()
     
     if df_1m.empty or df_5m.empty:
-        st.error("⚠️ データ取得待機中...")
+        st.info("データ取得中...")
         st.stop()
         
     current_price = df_1m['Close'].iloc[-1]
@@ -186,12 +177,10 @@ try:
 
     # スコア計算
     score = 0
-    combined_news_score = auto_news_score + manual_bias
-    score += combined_news_score
+    score += auto_news_score + manual_bias
 
     day_high = df_1m['High'].max()
-    is_intervention_risk = (current_price > 155.0) or ((day_high - current_price) < 0.20 and current_price > 150.0)
-    if is_intervention_risk:
+    if (current_price > 155.0) or ((day_high - current_price) < 0.20 and current_price > 150.0):
         score -= 20
 
     rsi_val = latest_1m['RSI'] if pd.notnull(latest_1m['RSI']) else 50
@@ -213,180 +202,133 @@ try:
     elif dist_to_resist < 0.05:
         score -= 25
 
-    # シグナル＆カラーリング
+    # シグナル判定
     if score >= 35:
-        signal_type = "STRONG_BUY"
-        sig_badge = "🟢 STRONG BUY"
+        signal_label = "強買い"
+        signal_color = "#3fb950"
     elif 10 <= score < 35:
-        signal_type = "BUY"
-        sig_badge = "🔵 BUY"
+        signal_label = "買い"
+        signal_color = "#58a6ff"
     elif -10 < score < 10:
-        signal_type = "NEUTRAL"
-        sig_badge = "⚪ NEUTRAL"
+        signal_label = "中立"
+        signal_color = "#8b949e"
     elif -35 < score <= -10:
-        signal_type = "SELL"
-        sig_badge = "🟠 SELL"
+        signal_label = "売り"
+        signal_color = "#d29922"
     else:
-        signal_type = "STRONG_SELL"
-        sig_badge = "🔴 STRONG SELL"
+        signal_label = "強売り"
+        signal_color = "#f85149"
 
     # -----------------------------------------------------
-    # 6. 自動売買・損益・損切り判定処理
+    # 6. ポジション計算 ＆ 損切り
     # -----------------------------------------------------
     unrealized_pnl_yen = 0.0
-    unrealized_pips = 0.0
-    
     if st.session_state.position is not None:
         pos = st.session_state.position
         if pos['side'] == 'BUY':
             unrealized_pnl_yen = (bid_price - pos['price']) * (pos['current_lot'] * 10000)
-            unrealized_pips = (bid_price - pos['price']) * 100
         elif pos['side'] == 'SELL':
             unrealized_pnl_yen = (pos['price'] - ask_price) * (pos['current_lot'] * 10000)
-            unrealized_pips = (pos['price'] - ask_price) * 100
 
-    # 🛡️ 壁ブレイク自動損切り
+    # 壁割れ損切り
     if st.session_state.position is not None:
         pos = st.session_state.position
         if pos['side'] == 'BUY' and bid_price < latest_5m['Support_Wall']:
             st.session_state.total_pnl += unrealized_pnl_yen
-            st.session_state.trade_history.insert(0, {"時間": current_time_str, "売買": "🚨 損切(下値壁割れ)", "約定": f"¥{bid_price:.3f}", "数量": f"{pos['current_lot']}Lot", "損益": f"¥{unrealized_pnl_yen:+,.0f}"})
+            st.session_state.trade_history.insert(0, {"時間": current_time_str, "区分": "損切", "価格": f"¥{bid_price:.3f}", "損益": f"¥{unrealized_pnl_yen:+,.0f}"})
             st.session_state.position = None
-            st.toast("🚨【壁ブレイク損切り】サポート下割れ")
             st.rerun()
         elif pos['side'] == 'SELL' and ask_price > latest_5m['Resist_Wall']:
             st.session_state.total_pnl += unrealized_pnl_yen
-            st.session_state.trade_history.insert(0, {"時間": current_time_str, "売買": "🚨 損切(上値壁抜け)", "約定": f"¥{ask_price:.3f}", "数量": f"{pos['current_lot']}Lot", "損益": f"¥{unrealized_pnl_yen:+,.0f}"})
+            st.session_state.trade_history.insert(0, {"時間": current_time_str, "区分": "損切", "価格": f"¥{ask_price:.3f}", "損益": f"¥{unrealized_pnl_yen:+,.0f}"})
             st.session_state.position = None
-            st.toast("🚨【壁ブレイク損切り】レジスタンス上抜け")
             st.rerun()
 
-    # 自動売買・利確処理
-    if st.session_state.auto_trade_enabled:
-        if st.session_state.position is not None and not st.session_state.position['tp1_hit']:
-            pos = st.session_state.position
-            half_lot = pos['initial_lot'] / 2.0
-            if pos['side'] == 'BUY' and bid_price >= (pos['price'] + tp1_target_yen):
-                profit = (bid_price - pos['price']) * (half_lot * 10000)
-                st.session_state.total_pnl += profit
-                st.session_state.position['current_lot'] -= half_lot
-                st.session_state.position['tp1_hit'] = True
-                st.session_state.trade_history.insert(0, {"時間": current_time_str, "売買": "🤖 半益確(BUY)", "約定": f"¥{bid_price:.3f}", "数量": f"{half_lot}Lot", "損益": f"¥{profit:+,.0f}"})
-                st.toast("🤖【分割決済】+3pips利確")
-            elif pos['side'] == 'SELL' and ask_price <= (pos['price'] - tp1_target_yen):
-                profit = (pos['price'] - ask_price) * (half_lot * 10000)
-                st.session_state.total_pnl += profit
-                st.session_state.position['current_lot'] -= half_lot
-                st.session_state.position['tp1_hit'] = True
-                st.session_state.trade_history.insert(0, {"時間": current_time_str, "売買": "🤖 半益確(SELL)", "約定": f"¥{ask_price:.3f}", "数量": f"{half_lot}Lot", "損益": f"¥{profit:+,.0f}"})
-                st.toast("🤖【分割決済】+3pips利確")
+    # -----------------------------------------------------
+    # 7. 横画面専用レイアウト（左右2分割）
+    # ---------------------------------------------------------
+    
+    # 画面を「左: ステータス＆操作（40%）」「右: チャート（60%）」に分割
+    left_col, right_col = st.columns([1.1, 1.4])
 
-        if signal_type == "STRONG_BUY" and (st.session_state.position is None or st.session_state.position['side'] == 'SELL'):
-            if st.session_state.position is not None:
-                st.session_state.total_pnl += unrealized_pnl_yen
+    # === 【左エリア】コントロール ＆ パネル ===
+    with left_col:
+        # ヘッダー情報
+        st.markdown(
+            f"<div style='display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;'>"
+            f"<span style='font-weight:bold; font-size:1.1rem; color:#f0f6fc;'>USD/JPY <small style='color:#8b949e;'>{current_time_str}</small></span>"
+            f"<span style='font-weight:bold; color:{signal_color}; font-size:0.95rem;'>● {signal_label}</span>"
+            f"</div>",
+            unsafe_allow_html=True
+        )
+
+        # 4分割メトリック
+        pos_info = "なし"
+        if st.session_state.position:
+            pos_info = f"{st.session_state.position['side']}@{st.session_state.position['price']:.2f}"
+
+        m1, m2 = st.columns(2)
+        m1.metric("現在レート", f"¥{ask_price:.2f}")
+        m2.metric("分析スコア", f"{score:+d}")
+        
+        m3, m4 = st.columns(2)
+        m3.metric("保有ポジション", pos_info)
+        m4.metric("含み損益", f"¥{unrealized_pnl_yen:+,.0f}")
+
+        st.divider()
+
+        # 売買ボタン（横並び）
+        b1, b2, b3 = st.columns([1, 1, 1.2])
+        if b1.button("成行買"):
             st.session_state.position = {'side': 'BUY', 'price': ask_price, 'initial_lot': trade_lot, 'current_lot': trade_lot, 'tp1_hit': False}
-            st.session_state.trade_history.insert(0, {"時間": current_time_str, "売買": "🤖 自動買い", "約定": f"¥{ask_price:.3f}", "数量": f"{trade_lot}Lot", "損益": "保有中"})
-            st.toast(f"🤖【自動買い】¥{ask_price:.3f}")
-        elif signal_type == "STRONG_SELL" and (st.session_state.position is None or st.session_state.position['side'] == 'BUY'):
-            if st.session_state.position is not None:
-                st.session_state.total_pnl += unrealized_pnl_yen
-            st.session_state.position = {'side': 'SELL', 'price': bid_price, 'initial_lot': trade_lot, 'current_lot': trade_lot, 'tp1_hit': False}
-            st.session_state.trade_history.insert(0, {"時間": current_time_str, "売買": "🤖 自動売り", "約定": f"¥{bid_price:.3f}", "数量": f"{trade_lot}Lot", "損益": "保有中"})
-            st.toast(f"🤖【自動売り】¥{bid_price:.3f}")
-
-    # -----------------------------------------------------
-    # 7. クール＆スマート 横長ダッシュボードUI
-    # -----------------------------------------------------
-    
-    # 【最上段】タイトル ＆ シグナルバッジ（横1ライン）
-    head_col1, head_col2 = st.columns([2.2, 1.8])
-    head_col1.markdown(f"**⚡ USD/JPY 隊長式** `[{current_time_str}]`")
-    head_col2.markdown(f"<div style='text-align:right; font-weight:bold; font-size:0.95rem;'>{sig_badge}</div>", unsafe_allow_html=True)
-
-    # 【2段目】横4連メトリックカード（均等スリム配置）
-    pos_text = "NONE"
-    if st.session_state.position:
-        side_str = "BUY" if st.session_state.position['side'] == 'BUY' else "SELL"
-        pos_text = f"{side_str}@{st.session_state.position['price']:.2f}"
-
-    pnl_display = "¥0"
-    if unrealized_pnl_yen > 0:
-        pnl_display = f"+¥{unrealized_pnl_yen:,.0f}"
-    elif unrealized_pnl_yen < 0:
-        pnl_display = f"-¥{abs(unrealized_pnl_yen):,.0f}"
-
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("RATE", f"¥{ask_price:.2f}")
-    c2.metric("SCORE", f"{score:+d}p")
-    c3.metric("POS", pos_text)
-    c4.metric("PNL", pnl_display)
-
-    st.divider()
-
-    # 【3段目】操作系アクションバー（横並びボタングループ）
-    btn_c1, btn_c2, btn_c3 = st.columns([1, 1, 1.2])
-    if btn_c1.button("🟢 BUY"):
-        st.session_state.position = {'side': 'BUY', 'price': ask_price, 'initial_lot': trade_lot, 'current_lot': trade_lot, 'tp1_hit': False}
-        st.session_state.trade_history.insert(0, {"時間": current_time_str, "売買": "手動買い", "約定": f"¥{ask_price:.3f}", "数量": f"{trade_lot}Lot", "損益": "保有中"})
-        st.rerun()
-
-    if btn_c2.button("🔴 SELL"):
-        st.session_state.position = {'side': 'SELL', 'price': bid_price, 'initial_lot': trade_lot, 'current_lot': trade_lot, 'tp1_hit': False}
-        st.session_state.trade_history.insert(0, {"時間": current_time_str, "売買": "手動売り", "約定": f"¥{bid_price:.3f}", "数量": f"{trade_lot}Lot", "損益": "保有中"})
-        st.rerun()
-
-    if btn_c3.button("⚡ CLOSE"):
-        if st.session_state.position is not None:
-            pnl = unrealized_pnl_yen
-            st.session_state.total_pnl += pnl
-            close_price = bid_price if st.session_state.position['side'] == 'BUY' else ask_price
-            st.session_state.trade_history.insert(0, {"時間": current_time_str, "売買": "手動決済", "約定": f"¥{close_price:.3f}", "数量": f"{st.session_state.position['current_lot']}Lot", "損益": f"¥{pnl:+,.0f}"})
-            st.session_state.position = None
+            st.session_state.trade_history.insert(0, {"時間": current_time_str, "区分": "新規買", "価格": f"¥{ask_price:.3f}", "損益": "保有中"})
             st.rerun()
 
-    # 【4段目】ダークテーマ1分足チャート（スタイリッシュ・高画質）
-    chart_df = df_1m[['Close']].tail(35).copy()
-    chart_df['RESIST'] = latest_5m['Resist_Wall']
-    chart_df['SUPPORT'] = latest_5m['Support_Wall']
-    chart_df = chart_df.reset_index()
+        if b2.button("成行売"):
+            st.session_state.position = {'side': 'SELL', 'price': bid_price, 'initial_lot': trade_lot, 'current_lot': trade_lot, 'tp1_hit': False}
+            st.session_state.trade_history.insert(0, {"時間": current_time_str, "区分": "新規売", "価格": f"¥{bid_price:.3f}", "損益": "保有中"})
+            st.rerun()
 
-    y_min = current_price - 0.10
-    y_max = current_price + 0.10
-    
-    melted_df = chart_df.melt(id_vars=['Datetime'], value_vars=['Close', 'RESIST', 'SUPPORT'], 
-                              var_name='Indicator', value_name='Price')
-    
-    chart = alt.Chart(melted_df).mark_line(strokeWidth=2).encode(
-        x=alt.X('Datetime:T', title=None, axis=alt.Axis(format='%H:%M', grid=False, labelAngle=0, labelColor='#8b949e')),
-        y=alt.Y('Price:Q', scale=alt.Scale(domain=[y_min, y_max]), title=None, axis=alt.Axis(format='.2f', gridColor='#21262d', labelColor='#8b949e')),
-        color=alt.Color('Indicator:N', legend=alt.Legend(orient='top', title=None, labelColor='#c9d1d9'),
-                        scale=alt.Scale(domain=['Close', 'RESIST', 'SUPPORT'], range=['#58a6ff', '#f85149', '#3fb950']))
-    ).properties(height=180, background='transparent').interactive(bind_y=False)
-
-    st.altair_chart(chart, use_container_width=True)
-
-    # 【最下段】壁ライン＆累計損益ステータスバー
-    st.markdown(
-        f"<div style='font-size:0.75rem; color:#8b949e; display:flex; justify-content:space-between; background-color:#161b22; padding:4px 8px; border-radius:4px;'>"
-        f"<span>🧱 上値: <b>¥{latest_5m['Resist_Wall']:.3f}</b></span>"
-        f"<span>🛡️ 下値: <b>¥{latest_5m['Support_Wall']:.3f}</b></span>"
-        f"<span>TOTAL: <b style='color:#58a6ff;'>¥{st.session_state.total_pnl:+,.0f}</b></span>"
-        f"</div>",
-        unsafe_allow_html=True
-    )
-
-    # 取引履歴（折りたたみ）
-    with st.expander("📋 LOG"):
-        if len(st.session_state.trade_history) > 0:
-            st.dataframe(pd.DataFrame(st.session_state.trade_history), use_container_width=True, hide_index=True)
-            if st.button("🗑️ CLEAR"):
-                st.session_state.trade_history = []
+        if b3.button("全決済"):
+            if st.session_state.position is not None:
+                st.session_state.total_pnl += unrealized_pnl_yen
                 st.session_state.position = None
-                st.session_state.total_pnl = 0.0
                 st.rerun()
 
+        # サポート/レジスタンス/累計損益
+        st.markdown(
+            f"<div style='font-size:0.75rem; color:#8b949e; background:#161b22; padding:6px 10px; border-radius:6px; margin-top:8px; display:flex; justify-content:space-between;'>"
+            f"<span>上値: <b style='color:#f85149;'>¥{latest_5m['Resist_Wall']:.3f}</b></span>"
+            f"<span>下値: <b style='color:#3fb950;'>¥{latest_5m['Support_Wall']:.3f}</b></span>"
+            f"<span>確定: <b style='color:#58a6ff;'>¥{st.session_state.total_pnl:+,.0f}</b></span>"
+            f"</div>",
+            unsafe_allow_html=True
+        )
+
+    # === 【右エリア】大型1分足チャート ===
+    with right_col:
+        chart_df = df_1m[['Close']].tail(45).copy().reset_index()
+        chart_df['Upper'] = latest_5m['Resist_Wall']
+        chart_df['Lower'] = latest_5m['Support_Wall']
+
+        melted = chart_df.melt(id_vars=['Datetime'], value_vars=['Close', 'Upper', 'Lower'], var_name='Line', value_name='Price')
+
+        chart = alt.Chart(melted).mark_line(interpolate='monotone').encode(
+            x=alt.X('Datetime:T', title=None, axis=alt.Axis(format='%H:%M', grid=False, labelColor='#8b949e')),
+            y=alt.Y('Price:Q', scale=alt.Scale(zero=False), title=None, axis=alt.Axis(gridColor='rgba(255,255,255,0.05)', labelColor='#8b949e')),
+            color=alt.Color('Line:N', legend=None, scale=alt.Scale(domain=['Close', 'Upper', 'Lower'], range=['#58a6ff', 'rgba(248, 81, 73, 0.5)', 'rgba(63, 185, 80, 0.5)'])),
+            strokeWidth=alt.condition(alt.datum.Line == 'Close', alt.value(2.5), alt.value(1.2))
+        ).properties(height=230, background='transparent').interactive(bind_y=False)
+
+        st.altair_chart(chart, use_container_width=True)
+
+    # 取引履歴（下部折りたたみ）
+    with st.expander("取引履歴 (LOG)"):
+        if len(st.session_state.trade_history) > 0:
+            st.dataframe(pd.DataFrame(st.session_state.trade_history), use_container_width=True, hide_index=True)
+
 except Exception as e:
-    st.error(f"SYSTEM ERROR: {e}")
+    st.error(f"読み込み中: {e}")
 
 # 自動更新
 time.sleep(time_interval)
