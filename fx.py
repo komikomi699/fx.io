@@ -26,7 +26,7 @@ st.markdown("""
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     
-    /* 余白・間隔を極限まで削って1画面に収める */
+    /* 余白・間隔調整 */
     .block-container {
         padding: 0.3rem 0.5rem !important;
     }
@@ -70,7 +70,7 @@ st.markdown("""
         transition: all 0.15s ease;
     }
     
-    /* ボタン色指定 */
+    /* ボタン色指定（一列用） */
     div.row-widget.stButton:nth-child(1) > button {
         background: #238636 !important;
         color: #ffffff !important;
@@ -82,13 +82,13 @@ st.markdown("""
     div.row-widget.stButton:nth-child(3) > button {
         background: #21262d !important;
         color: #c9d1d9 !important;
-        border: 1px solid rgba(255,255,255,0.1) !important;
+        border: 1px solid rgba(255,255,255,0.15) !important;
     }
 
-    /* 区切り線削り */
-    hr {
-        margin: 4px 0 !important;
-        border-color: rgba(255,255,255,0.06) !important;
+    /* チャートの上の余白指定 */
+    .chart-spacer {
+        margin-top: 14px;
+        margin-bottom: 4px;
     }
     </style>
 """, unsafe_allow_html=True)
@@ -136,7 +136,7 @@ def fetch_news_sentiment():
     return sentiment_score
 
 # ---------------------------------------------------------
-# 4. サイドバー設定（必要時のみ引き出し）
+# 4. サイドバー設定
 # ---------------------------------------------------------
 st.sidebar.title("Settings")
 st.session_state.auto_trade_enabled = st.sidebar.toggle("自動売買", value=st.session_state.auto_trade_enabled)
@@ -253,7 +253,7 @@ try:
             st.rerun()
 
     # -----------------------------------------------------
-    # 7. 縦画面超コンパクトレイアウト
+    # 7. レイアウト表示
     # -----------------------------------------------------
 
     # 【1】トップヘッダー
@@ -265,7 +265,7 @@ try:
         unsafe_allow_html=True
     )
 
-    # 【2】数値パネル（2x2の超高密度カード）
+    # 【2】数値パネル（2x2）
     pos_info = "なし"
     if st.session_state.position:
         pos_info = f"{st.session_state.position['side']}@{st.session_state.position['price']:.2f}"
@@ -305,24 +305,8 @@ try:
             unsafe_allow_html=True
         )
 
-    # 【3】ジャストサイズチャート (高さ160px)
-    chart_df = df_1m[['Close']].tail(35).copy().reset_index()
-    chart_df['Upper'] = latest_5m['Resist_Wall']
-    chart_df['Lower'] = latest_5m['Support_Wall']
-
-    melted = chart_df.melt(id_vars=['Datetime'], value_vars=['Close', 'Upper', 'Lower'], var_name='Line', value_name='Price')
-
-    chart = alt.Chart(melted).mark_line(interpolate='monotone').encode(
-        x=alt.X('Datetime:T', title=None, axis=alt.Axis(format='%H:%M', grid=False, labelColor='#8b949e', labelFontSize=9)),
-        y=alt.Y('Price:Q', scale=alt.Scale(zero=False), title=None, axis=alt.Axis(gridColor='rgba(255,255,255,0.05)', labelColor='#8b949e', labelFontSize=9)),
-        color=alt.Color('Line:N', legend=None, scale=alt.Scale(domain=['Close', 'Upper', 'Lower'], range=['#58a6ff', 'rgba(248, 81, 73, 0.5)', 'rgba(63, 185, 80, 0.5)'])),
-        strokeWidth=alt.condition(alt.datum.Line == 'Close', alt.value(2.2), alt.value(1.0))
-    ).properties(height=160, background='transparent')
-
-    st.altair_chart(chart, use_container_width=True)
-
-    # 【4】クイック売買ボタン
-    b1, b2, b3 = st.columns([1, 1, 1])
+    # 【3】クイック売買ボタン（一列配置）
+    b1, b2, b3 = st.columns(3)
     if b1.button("成行買"):
         st.session_state.position = {'side': 'BUY', 'price': ask_price, 'initial_lot': trade_lot, 'current_lot': trade_lot, 'tp1_hit': False}
         st.session_state.trade_history.insert(0, {"時間": current_time_str, "区分": "新規買", "価格": f"¥{ask_price:.3f}", "損益": "保有中"})
@@ -338,6 +322,25 @@ try:
             st.session_state.total_pnl += unrealized_pnl_yen
             st.session_state.position = None
             st.rerun()
+
+    # チャート直前の余白
+    st.markdown("<div class='chart-spacer'></div>", unsafe_allow_html=True)
+
+    # 【4】ジャストサイズチャート (高さ160px)
+    chart_df = df_1m[['Close']].tail(35).copy().reset_index()
+    chart_df['Upper'] = latest_5m['Resist_Wall']
+    chart_df['Lower'] = latest_5m['Support_Wall']
+
+    melted = chart_df.melt(id_vars=['Datetime'], value_vars=['Close', 'Upper', 'Lower'], var_name='Line', value_name='Price')
+
+    chart = alt.Chart(melted).mark_line(interpolate='monotone').encode(
+        x=alt.X('Datetime:T', title=None, axis=alt.Axis(format='%H:%M', grid=False, labelColor='#8b949e', labelFontSize=9)),
+        y=alt.Y('Price:Q', scale=alt.Scale(zero=False), title=None, axis=alt.Axis(gridColor='rgba(255,255,255,0.05)', labelColor='#8b949e', labelFontSize=9)),
+        color=alt.Color('Line:N', legend=None, scale=alt.Scale(domain=['Close', 'Upper', 'Lower'], range=['#58a6ff', 'rgba(248, 81, 73, 0.5)', 'rgba(63, 185, 80, 0.5)'])),
+        strokeWidth=alt.condition(alt.datum.Line == 'Close', alt.value(2.2), alt.value(1.0))
+    ).properties(height=160, background='transparent')
+
+    st.altair_chart(chart, use_container_width=True)
 
     # 【5】下部ステータスバー
     st.markdown(
